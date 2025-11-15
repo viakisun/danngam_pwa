@@ -1,0 +1,426 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+
+// ==================== USER & AUTH ====================
+
+enum UserRole {
+  FARMER
+  OPERATOR
+  BOTH
+  ADMIN
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String?   @unique
+  phone         String    @unique
+  password      String
+  name          String
+  role          UserRole  @default(FARMER)
+  isVerified    Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  farmerProfile   FarmerProfile?
+  operatorProfile OperatorProfile?
+  sentMessages    Message[]        @relation("SentMessages")
+  notifications   Notification[]
+
+  @@index([phone])
+  @@index([email])
+  @@map("user")
+}
+
+// ==================== PROFILES ====================
+
+model FarmerProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  farmName    String?
+  location    String
+  totalArea   Float?   // in hectares
+  mainCrops   String[] // Array of main crops
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  fields      Field[]
+  jobs        Job[]
+  bookings    Booking[] @relation("FarmerBookings")
+  reviews     Review[]  @relation("FarmerReviews")
+
+  @@index([userId])
+  @@map("farmer_profile")
+}
+
+model OperatorProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  businessName    String?
+  businessType    String   // Individual, Company, Cooperative
+  baseLocation    String
+  serviceRadius   Int      @default(30) // in km
+  serviceAreas    String[] // Array of service areas
+
+  hourlyRate      Float?
+  rating          Float    @default(0)
+  totalJobs       Int      @default(0)
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  equipment       Equipment[]
+  applications    Application[]
+  bookings        Booking[] @relation("OperatorBookings")
+  reviews         Review[]  @relation("OperatorReviews")
+  availability    Availability[]
+
+  @@index([userId])
+  @@index([baseLocation])
+  @@map("operator_profile")
+}
+
+// ==================== FIELDS & EQUIPMENT ====================
+
+model Field {
+  id            String   @id @default(cuid())
+  farmerProfileId      String
+  farmerProfile        FarmerProfile @relation(fields: [farmerProfileId], references: [id], onDelete: Cascade)
+
+  name          String
+  type          String   // Paddy, Field, Orchard, Greenhouse
+  area          Float    // in hectares
+  areaUnit      String   @default("평")
+  location      String
+  address       String?
+  latitude      Float?
+  longitude     Float?
+
+  cropType      String
+  crops         String[] // Current crops
+  soilType      String?
+  irrigation    String?  // Good, Average, Poor
+  accessRoad    String?  // 2-ton, 5-ton, Large
+  slope         String?  // Flat, Gentle, Steep
+  notes         String?  @db.Text
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  jobs          Job[]
+
+  @@index([farmerProfileId])
+  @@map("field")
+}
+
+model Equipment {
+  id            String   @id @default(cuid())
+  operatorId    String
+  operator      OperatorProfile @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+
+  type          String   // Tractor, Drone, Combine, etc.
+  brand         String?
+  model         String?
+  year          Int?
+  power         String?  // HP or capacity
+  workWidth     Float?   // in meters
+
+  capabilities  String[] // Plowing, Spraying, Harvesting, etc.
+  attachments   String[] // Available attachments
+
+  status        String   @default("ACTIVE") // ACTIVE, MAINTENANCE, INACTIVE
+  lastService   DateTime?
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  bookings      Booking[]
+
+  @@index([operatorId])
+  @@index([type])
+  @@map("equipment")
+}
+
+// ==================== JOBS & BOOKINGS ====================
+
+enum JobStatus {
+  DRAFT
+  POSTED
+  MATCHED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model Job {
+  id              String    @id @default(cuid())
+  farmerProfileId        String
+  farmerProfile          FarmerProfile @relation(fields: [farmerProfileId], references: [id], onDelete: Cascade)
+
+  fieldId         String?
+  field           Field?    @relation(fields: [fieldId], references: [id], onDelete: SetNull)
+
+  title           String
+  category        String    // Tillage, Seeding, Spraying, etc.
+  subCategory     String
+  workType        String[]  // Array of work types
+
+  area            Float     // in hectares
+  crop            String?
+
+  description     String    @db.Text
+  requirements    String?   @db.Text
+
+  // Schedule
+  preferredStart  DateTime
+  preferredEnd    DateTime
+  isFlexible      Boolean   @default(true)
+  timePreference  String?   // Morning, Afternoon, AllDay, Flexible
+
+  // Budget
+  budgetMin       Float?
+  budgetMax       Float?
+  showBudget      Boolean   @default(false)
+
+  // Status
+  status          JobStatus @default(DRAFT)
+  viewCount       Int       @default(0)
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  applications    Application[]
+  booking         Booking?
+  messages        Message[]
+
+  @@index([farmerProfileId])
+  @@index([status])
+  @@index([category])
+  @@index([preferredStart])
+  @@map("job")
+}
+
+enum ApplicationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+model Application {
+  id            String    @id @default(cuid())
+  jobId         String
+  job           Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  operatorId    String
+  operator      OperatorProfile @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+
+  proposedPrice Float
+  proposedDate  DateTime
+  proposedTime  String    // "08:00-12:00"
+
+  message       String?   @db.Text
+
+  status        ApplicationStatus @default(PENDING)
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([jobId, operatorId])
+  @@index([jobId])
+  @@index([operatorId])
+  @@index([status])
+  @@map("application")
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model Booking {
+  id            String    @id @default(cuid())
+  jobId         String    @unique
+  job           Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  farmerProfileId      String
+  farmerProfile        FarmerProfile @relation("FarmerBookings", fields: [farmerProfileId], references: [id])
+
+  operatorId    String
+  operator      OperatorProfile @relation("OperatorBookings", fields: [operatorId], references: [id])
+
+  equipmentId   String?
+  equipment     Equipment? @relation(fields: [equipmentId], references: [id])
+
+  // Schedule
+  scheduledDate DateTime
+  scheduledTime String    // "08:00-12:00"
+  actualStart   DateTime?
+  actualEnd     DateTime?
+
+  // Payment
+  agreedPrice   Float
+  paidAmount    Float     @default(0)
+  paymentStatus String    @default("PENDING") // PENDING, PARTIAL, COMPLETED
+
+  // Status
+  status        BookingStatus @default(PENDING)
+
+  // Work Log
+  workNotes     String?   @db.Text
+  beforePhotos  String[]
+  afterPhotos   String[]
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  completedAt   DateTime?
+
+  // Relations
+  reviews       Review[]
+
+  @@index([farmerProfileId])
+  @@index([operatorId])
+  @@index([status])
+  @@index([scheduledDate])
+  @@map("booking")
+}
+
+// ==================== COMMUNICATION ====================
+
+model Message {
+  id            String    @id @default(cuid())
+  jobId         String
+  job           Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  senderId      String
+  sender        User      @relation("SentMessages", fields: [senderId], references: [id])
+
+  content       String    @db.Text
+  attachments   String[]  // URLs of attached files
+
+  isRead        Boolean   @default(false)
+  readAt        DateTime?
+
+  createdAt     DateTime  @default(now())
+
+  @@index([jobId])
+  @@index([senderId])
+  @@index([createdAt])
+  @@map("message")
+}
+
+// ==================== REVIEWS & RATINGS ====================
+
+model Review {
+  id            String    @id @default(cuid())
+  bookingId     String
+  booking       Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  reviewerId    String    // Can be farmer or operator
+  reviewerType  String    // "FARMER" or "OPERATOR"
+
+  farmerProfileId      String?
+  farmerProfile        FarmerProfile? @relation("FarmerReviews", fields: [farmerProfileId], references: [id])
+
+  operatorId    String?
+  operator      OperatorProfile? @relation("OperatorReviews", fields: [operatorId], references: [id])
+
+  rating        Int       // 1-5
+  comment       String?   @db.Text
+
+  // Detailed ratings
+  timeRating    Int?      // Punctuality
+  qualityRating Int?      // Work quality
+  priceRating   Int?      // Price satisfaction
+
+  createdAt     DateTime  @default(now())
+
+  @@unique([bookingId, reviewerId])
+  @@index([farmerProfileId])
+  @@index([operatorId])
+  @@index([rating])
+  @@map("review")
+}
+
+// ==================== NOTIFICATIONS ====================
+
+enum NotificationType {
+  JOB_POSTED
+  APPLICATION_RECEIVED
+  APPLICATION_ACCEPTED
+  BOOKING_CONFIRMED
+  BOOKING_CANCELLED
+  WORK_STARTED
+  WORK_COMPLETED
+  PAYMENT_RECEIVED
+  REVIEW_RECEIVED
+  MESSAGE_RECEIVED
+  SYSTEM
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type        NotificationType
+  title       String
+  message     String
+  data        Json?     // Additional data like jobId, bookingId, etc.
+
+  isRead      Boolean   @default(false)
+  readAt      DateTime?
+
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+  @@map("notification")
+}
+
+// ==================== AVAILABILITY ====================
+
+model Availability {
+  id          String    @id @default(cuid())
+  operatorId  String
+  operator    OperatorProfile @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+
+  date        DateTime
+  startTime   String    // "08:00"
+  endTime     String    // "17:00"
+  isAvailable Boolean   @default(true)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([operatorId, date])
+  @@index([operatorId])
+  @@index([date])
+  @@map("availability")
+}
