@@ -23,3 +23,72 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+/* Toast Animations */
+@keyframes slideInRight {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes slideInUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes slideOutRight {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+@keyframes slideOutDown {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+/* Toast entrance animation */
+.toast-enter {
+  animation: slideInRight 0.3s ease-out;
+}
+
+/* Mobile toast entrance animation */
+@media (max-width: 640px) {
+  .toast-enter {
+    animation: slideInUp 0.3s ease-out;
+  }
+}
+
+/* Toast exit animation */
+.toast-exit {
+  animation: slideOutRight 0.3s ease-in;
+}
+
+/* Mobile toast exit animation */
+@media (max-width: 640px) {
+  .toast-exit {
+    animation: slideOutDown 0.3s ease-in;
+  }
+}

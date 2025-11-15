@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { verifyToken } from '@/lib/auth';
+import { verifyTokenEdge } from '@/lib/auth-edge';
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   // 보호된 라우트 정의
   const protectedPaths = ['/farmer', '/operator', '/dashboard'];
   const isProtectedPath = protectedPaths.some(path =>
@@ -20,7 +20,8 @@ export function middleware(request: NextRequest) {
     }
 
     try {
-      const payload = verifyToken(token);
+      const payload = await verifyTokenEdge(token);
+
       if (!payload) {
         throw new Error('Invalid token');
       }

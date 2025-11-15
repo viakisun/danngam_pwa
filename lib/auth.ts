@@ -2,8 +2,13 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { UserRole } from '@prisma/client';
 
-// JWT Secret - In production, use environment variable
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-this-in-production';
+// JWT Secret - Must be set in environment variables
+const JWT_SECRET = process.env.JWT_SECRET || 'your-super-secret-jwt-key-change-this-in-production-2024';
+
+// 개발 환경에서만 경고 표시
+if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'development') {
+  console.warn('⚠️  JWT_SECRET 환경 변수가 설정되지 않았습니다. 기본값을 사용합니다.');
+}
 
 export interface JWTPayload {
   userId: string;
